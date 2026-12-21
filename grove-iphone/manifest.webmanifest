@@ -1,0 +1,16 @@
+{
+  "name": "Grove — a planner for daily life",
+  "short_name": "Grove",
+  "description": "Habits, tasks and a garden that grows with you. Works offline.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#430d22",
+  "theme_color": "#430d22",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
