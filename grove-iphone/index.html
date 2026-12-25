@@ -265,6 +265,33 @@
       </div>
     </div>
 
+    <div class="field">
+      <span>GitHub sync</span>
+      <p class="field-note">Keeps a <strong>private</strong> GitHub copy of your data and syncs it every time Grove opens. Devices using the <strong>same backup name</strong> share one planner; a different name keeps its own. Adds, edits and deletes all carry over, and only the differences are saved.</p>
+      <input type="text" id="ghProfile" placeholder="Backup name, e.g. user-1" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="30">
+      <input type="text" id="ghRepo" placeholder="your-name/grove-data" autocapitalize="off" autocorrect="off" spellcheck="false">
+      <input type="password" id="ghToken" placeholder="github_pat_…" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <div class="btn-row">
+        <button type="button" class="ghost-btn" id="ghSaveBtn">Connect &amp; sync</button>
+        <button type="button" class="ghost-btn" id="ghSyncBtn">Sync now</button>
+      </div>
+      <div class="btn-row">
+        <button type="button" class="ghost-btn warn" id="ghPullBtn">Replace this device with GitHub copy</button>
+        <button type="button" class="ghost-btn warn" id="ghOffBtn">Disconnect</button>
+      </div>
+      <p class="field-note" id="ghNote"></p>
+      <details class="help">
+        <summary>How to set it up (once)</summary>
+        <ol>
+          <li>On github.com create a <strong>Private</strong> repository, for example <em>grove-data</em>, with a README.</li>
+          <li>Profile photo → <strong>Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token</strong>.</li>
+          <li><em>Repository access</em>: only <strong>grove-data</strong>. <em>Permissions → Contents</em>: <strong>Read and write</strong>. Copy the token.</li>
+          <li>On each device enter a backup name, the repository and the token, then tap <strong>Connect &amp; sync</strong>. Use the same name on devices that should share data.</li>
+        </ol>
+        <p class="field-note">Keep the token in Notes or Passwords. If two devices change the same item before syncing, the device that syncs last wins for that item.</p>
+      </details>
+    </div>
+
     <div class="field" id="archivedField" hidden>
       <span>Archived habits</span>
       <div id="archivedList"></div>

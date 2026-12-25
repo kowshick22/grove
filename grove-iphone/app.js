@@ -36,10 +36,11 @@ function freshState() {
   return { v: 1, h: [], days: {}, tasks: {}, events: [], settings: { grace: 1, name: '', sound: true, buzz: true } };
 }
 
+var groveFresh = false;      // true when this run started with no saved data at all
 function loadState() {
   try {
     const raw = localStorage.getItem(KEY);
-    if (!raw) return freshState();
+    if (!raw) { groveFresh = true; return freshState(); }
     const s = JSON.parse(raw);
     if (!s || !Array.isArray(s.h) || typeof s.days !== 'object') return freshState();
     s.settings = Object.assign({ grace: 1, name: '', sound: true, buzz: true }, s.settings || {});
@@ -56,6 +57,7 @@ let state = loadState();
 function save() {
   try { localStorage.setItem(KEY, JSON.stringify(state)); }
   catch (e) { console.warn('Grove: save failed', e); }
+  ghSchedule();
 }
 
 const uid = () => Math.random().toString(36).slice(2, 10);
@@ -1081,6 +1083,11 @@ function refreshSettingsForm() {
   $('#sSound').checked = state.settings.sound !== false;
   $('#sBuzz').checked = state.settings.buzz !== false;
   updateNotifyNote();
+  $('#ghRepo').value = ghCfg().repo || '';
+  $('#ghProfile').value = ghCfg().profile || '';
+  $('#ghToken').value = '';
+  $('#ghToken').placeholder = ghCfg().token ? 'saved on this device' : 'github_pat_…';
+  ghNote(ghStatusLine());
   const kb = Math.round(JSON.stringify(state).length / 102.4) / 10;
   $('#storageNote').textContent =
     `Everything lives in this browser — currently ${kb} KB across ${Object.keys(state.days).length} days.`;
@@ -1207,6 +1214,290 @@ $('#resetBtn').addEventListener('click', () => {
 
 $$('[data-close]').forEach((b) =>
   b.addEventListener('click', () => b.closest('dialog').close()));
+
+/* ---------------- GitHub sync (private repo; one file per backup name) ----------------
+   Three-way merge: this device's data, GitHub's copy, and what both agreed on last time.
+   Anything added or changed on one side is carried over; anything deleted on one side is
+   deleted on the other. Only real differences are committed. */
+
+var ghTimer = null, ghBusy = false, ghAgain = false, ghApplying = false, ghTried = 0;
+const GH_KEY = 'grove.gh.v1';          // repo, token, backup name: stays on this device
+const GH_BASE_KEY = 'grove.base.v1';   // what this device last agreed on with GitHub
+
+function ghCfg() { try { return JSON.parse(localStorage.getItem(GH_KEY)) || {}; } catch (e) { return {}; } }
+function ghSaveCfg(c) { try { localStorage.setItem(GH_KEY, JSON.stringify(c)); } catch (e) {} }
+function ghProfile(c) {
+  return String(c.profile || 'main').toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '') || 'main';
+}
+function ghFile(c) { return `grove-${ghProfile(c)}.json`; }
+function ghHeaders(c, extra) {
+  return Object.assign({ Authorization: `Bearer ${c.token}`, Accept: 'application/vnd.github+json',
+    'X-GitHub-Api-Version': '2022-11-28' }, extra || {});
+}
+function b64(str) {
+  const bytes = new TextEncoder().encode(str);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+function unb64(s) {
+  const bin = atob(String(s).replace(/\s/g, ''));
+  return new TextDecoder().decode(Uint8Array.from(bin, (ch) => ch.charCodeAt(0)));
+}
+function ghNote(text) { const n = $('#ghNote'); if (n) n.textContent = text; }
+function ghStatusLine() {
+  const c = ghCfg();
+  if (!c.repo || !c.token) return 'Not connected.';
+  const when = c.last ? ` Last sync ${new Date(c.last).toLocaleString()}.` : ' Not synced yet.';
+  return `Backup name “${ghProfile(c)}” in ${c.repo}.${when}`;
+}
+function ghError(r) {
+  return r.status === 401 ? 'GitHub rejected the token'
+    : r.status === 404 ? 'repository not found (check the name and the token’s access)'
+    : r.status === 403 ? 'token needs Contents: Read and write' : `GitHub error ${r.status}`;
+}
+
+/* a state becomes a flat map of  path -> canonical JSON  so every item merges on its own */
+function canon(v) {
+  if (Array.isArray(v)) return '[' + v.map(canon).join(',') + ']';
+  if (v && typeof v === 'object') return '{' + Object.keys(v).sort().map((k) => JSON.stringify(k) + ':' + canon(v[k])).join(',') + '}';
+  return JSON.stringify(v);
+}
+function flatten(s) {
+  const m = new Map();
+  s = s || {};
+  for (const h of s.h || []) m.set('h|' + h.id, canon(h));
+  for (const [k, d] of Object.entries(s.days || {})) {
+    if (!d) continue;
+    for (const [id, v] of Object.entries(d.habits || {})) m.set(`d|${k}|h|${id}`, canon(v));
+    if (d.mood != null) m.set(`d|${k}|mood`, canon(d.mood));
+    if (d.steps != null) m.set(`d|${k}|steps`, canon(d.steps));
+  }
+  for (const [k, list] of Object.entries(s.tasks || {})) for (const t of list || []) m.set(`t|${k}|${t.id}`, canon(t));
+  for (const e of s.events || []) m.set('e|' + e.id, canon(e));
+  if (s.settings) {
+    if (s.settings.name) m.set('s|name', canon(s.settings.name));
+    if (s.settings.grace != null) m.set('s|grace', canon(s.settings.grace));
+  }
+  return m;
+}
+function mergeMaps(base, l, r, remoteWins) {
+  const out = new Map();
+  for (const k of new Set([...base.keys(), ...l.keys(), ...r.keys()])) {
+    const b = base.get(k), lv = l.get(k), rv = r.get(k);
+    let v;
+    if (lv === rv) v = lv;
+    else if (lv === b) v = rv;                 // only GitHub changed it (or deleted it)
+    else if (rv === b) v = lv;                 // only this device changed it (or deleted it)
+    else if (lv === undefined) v = rv;         // deleted here, edited there: keep the edit
+    else if (rv === undefined) v = lv;
+    else v = remoteWins ? rv : lv;             // both edited: this device wins (GitHub wins on a first sync)
+    if (v !== undefined) out.set(k, v);
+  }
+  return out;
+}
+function sameMap(a, b) {
+  if (a.size !== b.size) return false;
+  for (const [k, v] of a) if (b.get(k) !== v) return false;
+  return true;
+}
+function unflatten(m, local, remote) {
+  const ns = { v: 1, h: [], days: {}, tasks: {}, events: [], settings: Object.assign({}, local.settings) };
+  const rank = new Map();
+  let i = 0;
+  for (const src of [local, remote]) {          // keep this device's order, then add the rest
+    for (const h of src.h || []) if (!rank.has('h|' + h.id)) rank.set('h|' + h.id, i++);
+    for (const e of src.events || []) if (!rank.has('e|' + e.id)) rank.set('e|' + e.id, i++);
+    for (const [d, list] of Object.entries(src.tasks || {}))
+      for (const t of list || []) if (!rank.has(`t|${d}|${t.id}`)) rank.set(`t|${d}|${t.id}`, i++);
+  }
+  const day = (k) => ns.days[k] || (ns.days[k] = { habits: {} });
+  for (const key of [...m.keys()].sort()) {
+    const v = JSON.parse(m.get(key));
+    const p = key.split('|');
+    if (p[0] === 'h') ns.h.push(v);
+    else if (p[0] === 'e') ns.events.push(v);
+    else if (p[0] === 'd') { if (p[2] === 'h') day(p[1]).habits[p[3]] = v; else day(p[1])[p[2]] = v; }
+    else if (p[0] === 't') (ns.tasks[p[1]] = ns.tasks[p[1]] || []).push(v);
+    else if (p[0] === 's') ns.settings[p[1]] = v;
+  }
+  const r = (k) => (rank.has(k) ? rank.get(k) : 1e9);
+  ns.h.sort((a, b) => r('h|' + a.id) - r('h|' + b.id));
+  ns.events.sort((a, b) => r('e|' + a.id) - r('e|' + b.id));
+  for (const [d, list] of Object.entries(ns.tasks)) list.sort((a, b) => r(`t|${d}|${a.id}`) - r(`t|${d}|${b.id}`));
+  return ns;
+}
+function ghDoc(s, c) {                          // sorted, so a commit only shows what really changed
+  const days = {}, tasks = {};
+  for (const k of Object.keys(s.days).sort()) days[k] = s.days[k];
+  for (const k of Object.keys(s.tasks).sort()) tasks[k] = s.tasks[k];
+  return JSON.stringify({ format: 'grove-sync', backup: ghProfile(c), h: s.h, days, tasks, events: s.events,
+    settings: { name: s.settings.name || '', grace: s.settings.grace } }, null, 1) + '\n';
+}
+
+function ghBase(c) {
+  try {
+    const o = JSON.parse(localStorage.getItem(GH_BASE_KEY));
+    if (o && o.id === `${c.repo}|${ghFile(c)}`) return new Map(Object.entries(o.m));
+  } catch (e) {}
+  return null;
+}
+function ghSaveBase(c, map) {
+  try { localStorage.setItem(GH_BASE_KEY, JSON.stringify({ id: `${c.repo}|${ghFile(c)}`, m: Object.fromEntries(map) })); } catch (e) {}
+}
+
+async function ghFetchRemote(c) {
+  const url = `https://api.github.com/repos/${c.repo}/contents/${ghFile(c)}`;
+  const g = await fetch(url, { headers: ghHeaders(c), cache: 'no-store' });
+  if (g.status === 404) return { url, sha: null, doc: null };
+  if (!g.ok) throw new Error(ghError(g));
+  const j = await g.json();
+  let text;
+  if (j.content) text = unb64(j.content);
+  else {                                        // large files come without inline content
+    const raw = await fetch(url, { headers: ghHeaders(c, { Accept: 'application/vnd.github.raw+json' }), cache: 'no-store' });
+    if (!raw.ok) throw new Error(ghError(raw));
+    text = await raw.text();
+  }
+  let doc;
+  try { doc = JSON.parse(text); } catch (e) { throw new Error('the file on GitHub is not valid Grove data'); }
+  if (!doc || typeof doc !== 'object') throw new Error('the file on GitHub is not valid Grove data');
+  return { url, sha: j.sha, doc };
+}
+
+async function ghSync(silent) {
+  const c = ghCfg();
+  if (!c.repo || !c.token) return false;
+  if (ghBusy) { ghAgain = true; return false; }
+  ghBusy = true;
+  ghTried = Date.now();
+  let summary = '';
+  try {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const { url, sha, doc } = await ghFetchRemote(c);
+      const remote = doc || {};
+      const lf = flatten(state), rf = flatten(remote);
+      let base = ghBase(c);
+      const first = base === null && doc !== null;
+      const userData = [...lf.keys()].filter((k) => k[0] !== 's').length;
+      // never read a missing or empty side as "deleted everything"
+      if (base === null || doc === null || userData === 0 || groveFresh) base = new Map();
+      const merged = mergeMaps(base, lf, rf, first);
+
+      const gone = (from) => [...from.keys()].filter((k) => !merged.has(k)).length;
+      const big = (n, total) => n > 20 && n > total * 0.5;
+      if (big(gone(rf), rf.size) || big(gone(lf), lf.size)) {
+        throw new Error('sync paused: it would delete most of your data. Export a backup first, then use “Replace this device” if GitHub’s copy is right');
+      }
+
+      const next = unflatten(merged, state, remote);
+      if (!sameMap(merged, lf)) {                // pull whatever changed elsewhere
+        ghApplying = true;
+        state = next;
+        save();
+        ghApplying = false;
+        render();
+      }
+      let pushed = '';
+      if (!sameMap(merged, rf)) {                // push only what differs
+        const add = [...merged.keys()].filter((k) => !rf.has(k)).length;
+        const del = gone(rf);
+        const chg = [...merged.keys()].filter((k) => rf.has(k) && rf.get(k) !== merged.get(k)).length;
+        pushed = `+${add} −${del} ~${chg}`;
+        const body = { message: `Grove ${ghProfile(c)}: ${pushed}`, content: b64(ghDoc(next, c)) };
+        if (sha) body.sha = sha;
+        const p = await fetch(url, { method: 'PUT', headers: ghHeaders(c, { 'Content-Type': 'application/json' }), body: JSON.stringify(body) });
+        if (p.status === 409 || (p.status === 422 && attempt < 2)) continue;   // GitHub changed meanwhile: merge again
+        if (!p.ok) throw new Error(ghError(p));
+      }
+      ghSaveBase(c, merged);
+      groveFresh = false;
+      const c2 = ghCfg(); c2.last = Date.now(); ghSaveCfg(c2);
+      summary = pushed ? `sent ${pushed}` : (sameMap(merged, lf) ? 'already up to date' : 'received changes');
+      break;
+    }
+    ghNote(ghStatusLine());
+    if (!silent) showToast(`Synced · ${summary}`);
+    return true;
+  } catch (e) {
+    ghApplying = false;
+    ghNote(`Sync failed: ${e.message}`);
+    if (!silent) showToast(`Sync failed: ${e.message}`);
+    return false;
+  } finally {
+    ghBusy = false;
+    if (ghAgain) { ghAgain = false; ghSchedule(); }
+  }
+}
+
+function ghSchedule() {
+  if (ghApplying) return;
+  const c = ghCfg();
+  if (!c.repo || !c.token) return;
+  clearTimeout(ghTimer);
+  ghTimer = setTimeout(() => ghSync(true), 20000);      // one sync shortly after things go quiet
+}
+
+async function ghReplace() {                              // emergency: make this device an exact copy of GitHub
+  const c = ghCfg();
+  if (!c.repo || !c.token) { showToast('Connect GitHub first'); return; }
+  try {
+    const { doc } = await ghFetchRemote(c);
+    if (!doc) { showToast('No backup with that name on GitHub yet'); return; }
+    const rf = flatten(doc);
+    if (state.h.length && !confirm(`Replace everything on this device with the GitHub copy (${rf.size} items)?`)) return;
+    const before = state;
+    ghApplying = true;
+    state = unflatten(rf, { settings: state.settings, h: [], events: [], tasks: {} }, doc);
+    save();
+    ghApplying = false;
+    ghSaveBase(c, rf);
+    settingsDialog.close();
+    prevBloomIds = null; gardenSig = '';
+    render();
+    showToast('Replaced with the GitHub copy', 'Undo', () => {
+      state = before; save(); prevBloomIds = null; gardenSig = ''; render();
+    });
+  } catch (e) { ghApplying = false; showToast(`Restore failed: ${e.message}`); }
+}
+
+$('#ghSaveBtn').addEventListener('click', async () => {
+  const repo = $('#ghRepo').value.trim().replace(/^https?:\/\/github\.com\//, '').replace(/\.git$/, '').replace(/\/$/, '');
+  const profile = $('#ghProfile').value.trim();
+  const typed = $('#ghToken').value.trim();
+  const c = ghCfg();
+  if (!profile) { showToast('Give this backup a name, like user-1'); return; }
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) { showToast('Repository should look like your-name/grove-data'); return; }
+  if (!typed && !c.token) { showToast('Paste your GitHub token'); return; }
+  const next = { repo, token: typed || c.token, profile, last: 0 };
+  try {                                                  // refuse to put personal data in a public repo
+    const info = await fetch(`https://api.github.com/repos/${repo}`, { headers: ghHeaders(next), cache: 'no-store' });
+    if (!info.ok) throw new Error(ghError(info));
+    if (!(await info.json()).private &&
+        !confirm('This repository is PUBLIC — anyone could read your habits, tasks and moods. Use it anyway?')) return;
+  } catch (e) { showToast(`Could not connect: ${e.message}`); return; }
+  ghSaveCfg(next);
+  $('#ghToken').value = '';
+  ghNote('Syncing…');
+  await ghSync(false);
+});
+
+$('#ghSyncBtn').addEventListener('click', () => {
+  if (!ghCfg().token) { showToast('Connect GitHub first'); return; }
+  ghNote('Syncing…');
+  ghSync(false);
+});
+$('#ghPullBtn').addEventListener('click', ghReplace);
+$('#ghOffBtn').addEventListener('click', () => {
+  try { localStorage.removeItem(GH_KEY); localStorage.removeItem(GH_BASE_KEY); } catch (e) {}
+  $('#ghRepo').value = ''; $('#ghToken').value = ''; $('#ghProfile').value = '';
+  ghNote(ghStatusLine());
+  showToast('Disconnected on this device. GitHub keeps its copy');
+});
+document.addEventListener('visibilitychange', () => {       // opening or returning to the app syncs
+  if (!document.hidden && Date.now() - ghTried > 30000) ghSync(true);
+});
+setInterval(() => { if (!document.hidden && Date.now() - ghTried > 240000) ghSync(true); }, 60000);
 
 /* ---------------- demo seed: two years of life ---------------- */
 
@@ -1738,7 +2029,12 @@ function setPhoneAlarm(ev, key, min) {
   // a Clock alarm holds a time, not a date: it rings at the next time the clock shows it
   if (ringsIn <= 0) { showToast('That time has passed'); return; }
   if (ringsIn > 24 * 3600000) { showToast('More than a day away — use 📅 for this one'); return; }
-  location.href = alarmURL(ev, min);
+  const a = document.createElement('a');          // a real link click is what iOS expects for shortcuts://
+  a.href = alarmURL(ev, min);
+  a.style.display = 'none';
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => a.remove(), 1000);
 }
 
 /* ---- phone calendar (.ics) ---- */
@@ -2000,6 +2296,13 @@ window.__grove = {
 })();
 
 render();
+
+/* ask iOS not to evict Grove's data under storage pressure */
+try {
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
+} catch (e) { /* not supported: backups are the safety net */ }
+
+setTimeout(() => ghSync(true), 1200);           // sync every time Grove opens
 
 /* offline support — only on http(s); file:// and old browsers just run normally */
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
