@@ -1,0 +1,411 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#430d22">
+<meta name="format-detection" content="telephone=no">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Grove">
+<meta name="description" content="Habits, tasks and a garden that grows with you. Works offline.">
+<title>Grove — a planner for daily life</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400..600;1,9..144,400..600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="#" aria-label="Grove home">
+      <svg class="brand-mark" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+        <path d="M12 21V11" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+        <path d="M12 12C12 7.5 15.5 4 20 4c0 4.5-3.5 8-8 8Z" fill="currentColor" opacity=".9"/>
+        <path d="M12 15c0-3.3-2.7-6-6-6 0 3.3 2.7 6 6 6Z" fill="currentColor" opacity=".55"/>
+      </svg>
+      <span>Grove</span>
+    </a>
+    <div class="topbar-date" id="topDate"></div>
+    <div class="topbar-right">
+      <div class="xp-pill" id="xpPill" title="Level progress">
+        <span class="xp-level" id="xpLevel">Lv 1</span>
+        <span class="xp-track"><span class="xp-fill" id="xpFill"></span></span>
+      </div>
+      <button class="icon-btn" id="settingsBtn" aria-label="Settings">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+          <circle cx="12" cy="12" r="3.2"/>
+          <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a1.5 1.5 0 1 1-2.12 2.12l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V20.5a1.5 1.5 0 1 1-3 0v-.09a1.7 1.7 0 0 0-1.1-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a1.5 1.5 0 1 1-2.12-2.12l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.56-1.03H3.5a1.5 1.5 0 1 1 0-3h.09A1.7 1.7 0 0 0 5.14 8.6a1.7 1.7 0 0 0-.34-1.87l-.06-.06a1.5 1.5 0 1 1 2.12-2.12l.06.06a1.7 1.7 0 0 0 1.87.34h.08A1.7 1.7 0 0 0 9.9 3.4V3.3a1.5 1.5 0 1 1 3 0v.09a1.7 1.7 0 0 0 1.03 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06a1.5 1.5 0 1 1 2.12 2.12l-.06.06a1.7 1.7 0 0 0-.34 1.87v.08a1.7 1.7 0 0 0 1.56 1.03h.09a1.5 1.5 0 1 1 0 3h-.09a1.7 1.7 0 0 0-1.56 1.03Z"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main class="shell">
+
+  <section class="garden" id="garden" aria-label="Your garden — grows as habits complete">
+    <div class="garden-svg" id="gardenSvg"></div>
+    <div class="garden-caption" id="gardenCaption"></div>
+  </section>
+
+  <section class="titleblock">
+    <h1 id="greeting">Good evening.</h1>
+    <p id="subtitle">Loading your plot…</p>
+  </section>
+
+  <section class="section" id="todaySection" aria-labelledby="todayHeading">
+    <div class="section-head">
+      <h2 id="todayHeading">Today</h2>
+      <span class="section-meta" id="todayMeta"></span>
+    </div>
+    <div class="habits" id="habitsGrid"></div>
+    <button class="ghost-btn" id="addHabitBtn">
+      <span aria-hidden="true">+</span> New habit
+    </button>
+  </section>
+
+  <section class="two-col">
+    <div class="section" aria-labelledby="tasksHeading">
+      <div class="section-head">
+        <h2 id="tasksHeading">Tasks</h2>
+        <span class="section-meta" id="tasksMeta"></span>
+      </div>
+      <div id="leftover"></div>
+      <form class="task-form" id="taskForm" autocomplete="off">
+        <input type="text" id="taskInput" placeholder="Add a task for today  (n)" aria-label="New task">
+        <button type="submit" class="solid-btn">Add</button>
+      </form>
+      <ul class="task-list" id="taskList"></ul>
+    </div>
+
+    <div class="section" aria-labelledby="moodHeading">
+      <div class="section-head">
+        <h2 id="moodHeading">How are you today?</h2>
+      </div>
+      <div class="mood-row" id="moodRow" role="radiogroup" aria-label="Mood check-in"></div>
+      <div class="mood-history">
+        <span class="mood-history-label">Last 14 days</span>
+        <div class="mood-strip" id="moodStrip"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="calendarSection" aria-labelledby="calendarHeading">
+    <div class="section-head">
+      <h2 id="calendarHeading">Calendar</h2>
+      <div class="cal-nav">
+        <button type="button" class="icon-btn sm" id="calPrev" aria-label="Previous month">‹</button>
+        <span class="cal-title" id="calTitle"></span>
+        <button type="button" class="icon-btn sm" id="calNext" aria-label="Next month">›</button>
+        <button type="button" class="ghost-btn sm" id="calToday">Today</button>
+        <button type="button" class="ghost-btn sm" id="calExportBtn" title="Download every event as a calendar file for your phone">Add all to Calendar</button>
+      </div>
+    </div>
+    <div class="cal-quick" id="calQuick" aria-label="Quick add"></div>
+    <div class="cal-wrap">
+      <div class="cal-grid" id="calGrid" role="grid" aria-label="Month calendar"></div>
+      <aside class="cal-side">
+        <div class="cal-side-head">
+          <strong id="calDayTitle"></strong>
+          <button type="button" class="ghost-btn sm" id="calAddBtn">+ Event</button>
+        </div>
+        <div class="cal-day-list" id="calDayList"></div>
+        <div class="cal-upcoming">
+          <span class="cal-up-label">Upcoming</span>
+          <div id="upcomingList"></div>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <section class="section" id="stepsSection" aria-labelledby="stepsHeading">
+    <div class="section-head">
+      <h2 id="stepsHeading">Steps</h2>
+      <span class="section-meta" id="stepsMeta"></span>
+    </div>
+    <div class="steps-card">
+      <div class="steps-main">
+        <div class="steps-num"><strong id="stepsToday">0</strong><span>steps today</span></div>
+        <div class="steps-bar"><span id="stepsFill"></span></div>
+        <div class="steps-sub"><span id="stepsGoalNote"></span><span id="stepsAgo"></span></div>
+      </div>
+      <div class="steps-actions">
+        <button type="button" class="ghost-btn" id="stepsImportBtn">Import from phone</button>
+        <button type="button" class="ghost-btn" id="stepsManualBtn">Set manually</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" aria-labelledby="historyHeading">
+    <div class="section-head">
+      <h2 id="historyHeading">Two years of showing up</h2>
+      <span class="section-meta" id="historyMeta"></span>
+    </div>
+
+    <div class="week-strip" id="weekStrip" aria-label="This week"></div>
+
+    <div class="heatmap-scroll">
+      <div class="heatmap" id="heatmap" role="img" aria-label="Consistency over the last two years"></div>
+    </div>
+
+    <div class="stat-cards" id="statCards"></div>
+    <div class="lifetime" id="lifetime"></div>
+  </section>
+
+</main>
+
+<div class="toast" id="toast" role="status" aria-live="polite">
+  <span id="toastMsg"></span>
+  <button id="toastAction" hidden></button>
+</div>
+
+<dialog class="dialog" id="habitDialog">
+  <form method="dialog" id="habitForm">
+    <h3 id="habitDialogTitle">New habit</h3>
+    <label class="field">
+      <span>Name</span>
+      <input type="text" id="fName" required maxlength="40" placeholder="Drink water">
+    </label>
+    <div class="field-row">
+      <label class="field field-sm">
+        <span>Icon</span>
+        <input type="text" id="fIcon" maxlength="4" placeholder="💧">
+      </label>
+      <label class="field field-sm">
+        <span>Kind</span>
+        <select id="fType">
+          <option value="check">Done / not done</option>
+          <option value="count">Count toward a target</option>
+        </select>
+      </label>
+    </div>
+    <div class="field-row" id="countFields">
+      <label class="field field-sm">
+        <span>Target</span>
+        <input type="number" id="fTarget" min="1" max="999" value="8">
+      </label>
+      <label class="field field-sm">
+        <span>Unit</span>
+        <input type="text" id="fUnit" maxlength="12" placeholder="glasses">
+      </label>
+    </div>
+    <fieldset class="field">
+      <span>Colour</span>
+      <div class="swatches" id="fColor"></div>
+    </fieldset>
+    <div class="dialog-actions">
+      <button type="button" class="ghost-btn" id="habitDeleteBtn" hidden>Archive</button>
+      <button type="button" class="ghost-btn warn" id="habitHardDeleteBtn" hidden>Delete forever</button>
+      <span class="spacer"></span>
+      <button type="button" class="ghost-btn" data-close>Cancel</button>
+      <button type="submit" class="solid-btn">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog class="dialog" id="settingsDialog">
+  <form method="dialog" id="settingsForm">
+    <h3>Settings</h3>
+
+    <label class="field">
+      <span>Your name</span>
+      <input type="text" id="sName" maxlength="24" placeholder="friend">
+    </label>
+
+    <label class="field">
+      <span>Streak grace — missed days forgiven before a streak breaks</span>
+      <select id="sGrace">
+        <option value="0">None — one miss breaks it</option>
+        <option value="1">1 day</option>
+        <option value="2">2 days</option>
+        <option value="3">3 days</option>
+      </select>
+    </label>
+
+    <div class="field">
+      <span>Reminders</span>
+      <p class="field-note">While Grove is open it can ring, buzz and notify you. For alerts when it's closed, tap 📅 on an event (iPhone Calendar) or ⏰ (Clock alarm).</p>
+      <details class="help">
+        <summary>Set up iPhone alarms (once)</summary>
+        <ol>
+          <li>Open <strong>Shortcuts</strong>, tap <strong>+</strong>, and name it exactly <strong>Grove Alarm</strong>.</li>
+          <li>Add <strong>Split Text</strong>: split <em>Shortcut Input</em> by <em>Custom</em> <code>|</code></li>
+          <li>Add <strong>Get Item from List</strong>: <em>First Item</em> from Split Text.</li>
+          <li>Add another <strong>Get Item from List</strong>: <em>Last Item</em> from Split Text.</li>
+          <li>Add <strong>Create Alarm</strong>: time = the first item, label = the last item.</li>
+        </ol>
+        <p class="field-note">⏰ works for times in the next 24 hours and sets a one-time alarm. For repeating events, use 📅.</p>
+      </details>
+      <label class="check"><input type="checkbox" id="sSound"> Sound</label>
+      <label class="check"><input type="checkbox" id="sBuzz"> Buzz (Android)</label>
+      <div class="btn-row">
+        <button type="button" class="ghost-btn" id="notifyBtn">Allow notifications</button>
+        <button type="button" class="ghost-btn" id="testReminderBtn">Test reminder</button>
+      </div>
+      <p class="field-note" id="notifyNote"></p>
+    </div>
+
+    <div class="field">
+      <span>Your data</span>
+      <p class="field-note" id="storageNote">Everything lives in this browser.</p>
+      <div class="btn-row">
+        <button type="button" class="ghost-btn" id="exportBtn">Export backup</button>
+        <button type="button" class="ghost-btn" id="importBtn">Import backup</button>
+        <input type="file" id="importFile" accept="application/json,.json" hidden>
+      </div>
+      <div class="btn-row">
+        <button type="button" class="ghost-btn warn" id="demoBtn">Load 2-year demo history</button>
+        <button type="button" class="ghost-btn warn" id="resetBtn">Erase everything</button>
+      </div>
+    </div>
+
+    <div class="field">
+      <span>GitHub sync</span>
+      <p class="field-note">Keeps a <strong>private</strong> GitHub copy of your data and syncs it every time Grove opens. Devices using the <strong>same backup name</strong> share one planner; a different name keeps its own. Adds, edits and deletes all carry over, and only the differences are saved.</p>
+      <input type="text" id="ghProfile" placeholder="Backup name, e.g. user-1" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="30">
+      <input type="text" id="ghRepo" placeholder="your-name/grove-data" autocapitalize="off" autocorrect="off" spellcheck="false">
+      <input type="password" id="ghToken" placeholder="github_pat_…" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <div class="btn-row">
+        <button type="button" class="ghost-btn" id="ghSaveBtn">Connect &amp; sync</button>
+        <button type="button" class="ghost-btn" id="ghSyncBtn">Sync now</button>
+      </div>
+      <div class="btn-row">
+        <button type="button" class="ghost-btn warn" id="ghPullBtn">Replace this device with GitHub copy</button>
+        <button type="button" class="ghost-btn warn" id="ghOffBtn">Disconnect</button>
+      </div>
+      <p class="field-note" id="ghNote"></p>
+      <details class="help">
+        <summary>How to set it up (once)</summary>
+        <ol>
+          <li>On github.com create a <strong>Private</strong> repository, for example <em>grove-data</em>, with a README.</li>
+          <li>Profile photo → <strong>Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token</strong>.</li>
+          <li><em>Repository access</em>: only <strong>grove-data</strong>. <em>Permissions → Contents</em>: <strong>Read and write</strong>. Copy the token.</li>
+          <li>On each device enter a backup name, the repository and the token, then tap <strong>Connect &amp; sync</strong>. Use the same name on devices that should share data.</li>
+        </ol>
+        <p class="field-note">Keep the token in Notes or Passwords. If two devices change the same item before syncing, the device that syncs last wins for that item.</p>
+      </details>
+    </div>
+
+    <div class="field" id="archivedField" hidden>
+      <span>Archived habits</span>
+      <div id="archivedList"></div>
+    </div>
+
+    <p class="field-note">Grove works offline. Export a backup now and then — browsers can clear site data.</p>
+
+    <div class="dialog-actions">
+      <span class="spacer"></span>
+      <button type="button" class="ghost-btn" data-close>Close</button>
+      <button type="submit" class="solid-btn">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog class="dialog" id="eventDialog">
+  <form method="dialog" id="eventForm">
+    <h3 id="eventDialogTitle">New event</h3>
+    <label class="field">
+      <span>Title</span>
+      <input type="text" id="evTitle" required maxlength="60" placeholder="Team standup">
+    </label>
+    <div class="field-row">
+      <label class="field field-sm">
+        <span>Date</span>
+        <input type="date" id="evDate" required>
+      </label>
+      <label class="field field-sm">
+        <span>Time</span>
+        <input type="time" id="evTime" required>
+      </label>
+    </div>
+    <fieldset class="field">
+      <span>Kind</span>
+      <div class="chips" id="evCat"></div>
+    </fieldset>
+    <div class="field-row">
+      <label class="field field-sm">
+        <span>Repeats</span>
+        <select id="evRepeat">
+          <option value="once">Just once</option>
+          <option value="daily">Every day</option>
+          <option value="weekdays">Weekdays</option>
+          <option value="weekly">Every week</option>
+          <option value="interval">Every few hours (water, breaks)</option>
+        </select>
+      </label>
+      <label class="field field-sm">
+        <span>Remind me</span>
+        <select id="evLead">
+          <option value="0">At the time</option>
+          <option value="5">5 min before</option>
+          <option value="10">10 min before</option>
+          <option value="15">15 min before</option>
+          <option value="30">30 min before</option>
+          <option value="60">1 hour before</option>
+        </select>
+      </label>
+    </div>
+    <div class="field-row" id="intervalFields" hidden>
+      <label class="field field-sm">
+        <span>Every N hours</span>
+        <input type="number" id="evEvery" min="1" max="12" value="2">
+      </label>
+      <label class="field field-sm">
+        <span>Until</span>
+        <input type="time" id="evEnd" value="21:00">
+      </label>
+    </div>
+    <div class="dialog-actions">
+      <button type="button" class="ghost-btn warn" id="evDeleteBtn" hidden>Delete</button>
+      <span class="spacer"></span>
+      <button type="button" class="ghost-btn" data-close>Cancel</button>
+      <button type="submit" class="solid-btn">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog class="dialog" id="stepsDialog">
+  <form method="dialog" id="stepsForm">
+    <h3>Steps</h3>
+    <label class="field">
+      <span>Steps today</span>
+      <input type="number" id="stepsInput" min="0" max="200000" step="1" placeholder="8972">
+    </label>
+    <div class="field">
+      <span>Or paste / import data</span>
+      <textarea id="stepsPaste" rows="3" placeholder='8972   ·   {"2026-12-21": 8972}   ·   2026-12-21,8972'></textarea>
+      <div class="btn-row">
+        <button type="button" class="ghost-btn" id="stepsFileBtn">Choose file</button>
+        <input type="file" id="stepsFile" accept=".json,.csv,.txt,application/json,text/plain,text/csv" hidden>
+      </div>
+    </div>
+    <details class="help">
+      <summary>Connect your iPhone (Apple Shortcuts)</summary>
+      <ol>
+        <li>Open <strong>Shortcuts</strong> → tap <strong>+</strong> → name it <em>Log steps to Grove</em>.</li>
+        <li>Add the action <strong>Find Health Samples</strong> → Type <strong>Steps</strong>, sorted by Start Date, limit 1000.</li>
+        <li>Add <strong>Calculate Statistics</strong> on those samples → <strong>Sum</strong>.</li>
+        <li>Add <strong>Open URLs</strong> and paste this address, then insert the Sum variable right after <code>=</code>:
+          <code id="shortcutUrl"></code></li>
+        <li>When asked, allow the shortcut to read <strong>Steps</strong> from Health.</li>
+        <li>Optional: in the <strong>Automation</strong> tab, choose <em>Time of Day</em> → 9 pm → run this shortcut daily.</li>
+      </ol>
+      <p class="field-note">A web app can't read Apple Health directly, so Shortcuts is Apple's supported bridge. On Android, Google Fit or any steps widget can share a file into this import.</p>
+    </details>
+    <div class="dialog-actions">
+      <span class="spacer"></span>
+      <button type="button" class="ghost-btn" data-close>Cancel</button>
+      <button type="submit" class="solid-btn">Apply</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="app.js"></script>
+</body>
+</html>
