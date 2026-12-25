@@ -1153,3 +1153,5 @@ input, select, textarea { font: inherit; }
     transition-duration: 0.01ms !important;
   }
 }
+
+a.icon-btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; color: inherit; }

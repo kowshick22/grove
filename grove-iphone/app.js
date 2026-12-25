@@ -1475,7 +1475,7 @@ $('#ghSaveBtn').addEventListener('click', async () => {
     if (!info.ok) throw new Error(ghError(info));
     if (!(await info.json()).private &&
         !confirm('This repository is PUBLIC — anyone could read your habits, tasks and moods. Use it anyway?')) return;
-  } catch (e) { showToast(`Could not connect: ${e.message}`); return; }
+  } catch (e) { ghNote(`Could not connect: ${e.message}`); showToast(`Could not connect: ${e.message}`); return; }
   ghSaveCfg(next);
   $('#ghToken').value = '';
   ghNote('Syncing…');
@@ -1699,7 +1699,7 @@ function renderCalendarDay() {
         <span class="cal-item-title">${escapeHtml(ev.title)}</span>
         ${ev.repeat && ev.repeat !== 'once' ? '<span class="cal-repeat" title="Repeats">↻</span>' : ''}
         <button type="button" class="icon-btn sm" data-edit="${ev.id}" aria-label="Edit ${escapeHtml(ev.title)}">✎</button>
-        <button type="button" class="icon-btn sm" data-alarm="${ev.id}" data-min="${min}" aria-label="Set iPhone alarm for ${escapeHtml(ev.title)}">⏰</button>
+        <a class="icon-btn sm" href="${escapeHtml(alarmURL(ev, min))}" data-alarm="${ev.id}" data-min="${min}" aria-label="Set iPhone alarm for ${escapeHtml(ev.title)}">⏰</a>
         <button type="button" class="icon-btn sm" data-ics="${ev.id}" aria-label="Send ${escapeHtml(ev.title)} to phone calendar">📅</button>
       </div>`).join('')
     : '<p class="empty-note">Nothing planned. Add a meeting, a water break, some you-time.</p>';
@@ -1807,7 +1807,7 @@ $('#calDayList').addEventListener('click', (e) => {
   const alarm = e.target.closest('[data-alarm]');
   if (alarm) {
     const ev = state.events.find((x) => x.id === alarm.dataset.alarm);
-    if (ev) setPhoneAlarm(ev, calSelected, Number(alarm.dataset.min));
+    if (ev) checkPhoneAlarm(e, ev, calSelected, Number(alarm.dataset.min));
     return;
   }
   const ics = e.target.closest('[data-ics]');
@@ -2023,18 +2023,12 @@ function alarmURL(ev, min) {
   return `shortcuts://run-shortcut?name=${encodeURIComponent('Grove Alarm')}&input=text&text=${encodeURIComponent(text)}`;
 }
 
-function setPhoneAlarm(ev, key, min) {
-  if (!isIOS) { showToast('Clock alarms work on iPhone only'); return; }
+function checkPhoneAlarm(e, ev, key, min) {
+  if (!isIOS) { e.preventDefault(); showToast('Clock alarms work on iPhone only'); return; }
   const ringsIn = occDate(key, min).getTime() - (Number(ev.lead) || 0) * 60000 - Date.now();
   // a Clock alarm holds a time, not a date: it rings at the next time the clock shows it
-  if (ringsIn <= 0) { showToast('That time has passed'); return; }
-  if (ringsIn > 24 * 3600000) { showToast('More than a day away — use 📅 for this one'); return; }
-  const a = document.createElement('a');          // a real link click is what iOS expects for shortcuts://
-  a.href = alarmURL(ev, min);
-  a.style.display = 'none';
-  document.body.appendChild(a);
-  a.click();
-  setTimeout(() => a.remove(), 1000);
+  if (ringsIn <= 0) { e.preventDefault(); showToast('That time has passed'); return; }
+  if (ringsIn > 24 * 3600000) { e.preventDefault(); showToast('More than a day away — use 📅 for this one'); return; }
 }
 
 /* ---- phone calendar (.ics) ---- */
