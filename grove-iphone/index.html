@@ -96,6 +96,23 @@
     </div>
   </section>
 
+  <section class="section" id="goalsSection" aria-labelledby="goalsHeading">
+    <h2 id="goalsHeading">Goals</h2>
+    <div id="goalList"></div>
+    <form id="goalForm" class="goal-row">
+      <input name="title" placeholder="Goal, e.g. Study" aria-label="Goal name" maxlength="60" required>
+      <input name="target" type="number" step="any" min="0.01" inputmode="decimal" placeholder="Target, e.g. 100" aria-label="Target" required>
+      <input name="unit" placeholder="Unit, e.g. hours" aria-label="Unit" maxlength="20">
+      <button type="submit" class="chip">+ Add goal</button>
+    </form>
+  </section>
+
+  <section class="section" aria-label="Type to add">
+    <form id="typeForm" class="goal-row"><input name="q" placeholder="dentist Tue 4pm" aria-label="Type an event"><button type="submit" class="chip">+ Add</button></form>
+  </section>
+
+  <section class="section" id="extras"></section>
+
   <section class="section" id="calendarSection" aria-labelledby="calendarHeading">
     <div class="section-head">
       <h2 id="calendarHeading">Calendar</h2>
@@ -407,5 +424,6 @@
 </dialog>
 
 <script src="app.js"></script>
+<script src="extras.js"></script>
 </body>
 </html>
