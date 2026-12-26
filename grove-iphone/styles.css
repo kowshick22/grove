@@ -1166,3 +1166,7 @@ a.icon-btn { display: inline-flex; align-items: center; justify-content: center;
 #extras label { display: grid; gap: 4px; }
 #extras input, #typeForm input { font: inherit; font-size: 16px; color: inherit; background: rgba(0,0,0,.2); border: 1px solid rgba(255,255,255,.2); border-radius: 12px; padding: 8px 12px; min-width: 0; flex: 1; }
 #extras progress { width: 100%; accent-color: #f3cf8e; }
+#reviewBox { width: min(92vw, 28rem); border-radius: 20px; border: 1px solid rgba(255,255,255,.2); background: #4a1a2e; color: #f6ead8; }
+#reviewBox form { display: grid; gap: 10px; }
+#reviewBox label { display: grid; gap: 4px; }
+#reviewBox textarea { font: inherit; font-size: 16px; color: inherit; background: rgba(0,0,0,.2); border: 1px solid rgba(255,255,255,.2); border-radius: 12px; padding: 8px; }

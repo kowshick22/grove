@@ -24,27 +24,48 @@ function parseQuick(text) {
 
 const mins = (s) => Number(s.slice(0, 2)) * 60 + Number(s.slice(3, 5));
 
+const isSunday = () => parseKey(todayKey()).getDay() === 0;
+const QUESTIONS = [['proud', 'What are you proud of?'], ['heavy', 'What felt heavy?'], ['change', 'What will you do differently?']];
+const reviewBox = document.createElement('dialog');
+reviewBox.id = 'reviewBox';
+document.body.appendChild(reviewBox);
+
+function openReview() {
+  if (reviewBox.open) return;
+  const w = monday();
+  reviewBox.innerHTML = `<form method="dialog"><h3>🗓️ Sunday review</h3>${QUESTIONS.map(([k, q]) =>
+    `<label>${q}<textarea name="${k}" rows="2">${escapeHtml(X()[k + ':' + w] || '')}</textarea></label>`).join('')}
+    <div class="goal-row"><button class="chip" value="close">Later</button><button class="chip" value="save">Save</button></div></form>`;
+  reviewBox.returnValue = '';
+  reviewBox.showModal();
+}
+
+reviewBox.addEventListener('close', () => {
+  if (reviewBox.returnValue !== 'save') return;
+  const w = monday();
+  reviewBox.querySelectorAll('textarea').forEach((t) => { X()[t.name + ':' + w] = t.value.trim(); });
+  X()['reviewed:' + w] = true;
+  save();
+  showToast('Review saved');
+});
+
+function sundayPopup() {
+  renderExtras();
+  if (isSunday() && !X()['reviewed:' + monday()] && !document.querySelector('dialog[open]')) openReview();
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) sundayPopup(); });
+
 function renderExtras() {
   const box = document.getElementById('extras');
   if (!box) return;
-  const x = X(), d = todayKey(), w = monday(), water = x['water:' + d] || 0;
+  const x = X();
   const field = (key, label, type = 'text', extra = '') =>
     `<label>${label}<input type="${type}" ${extra} data-key="${key}" value="${escapeHtml(String(x[key] ?? ''))}"></label>`;
   box.innerHTML = `
-  <h3>💧 Water: ${water} of 8${water >= 8 ? ' ✓' : ''}</h3>
-  <progress max="8" value="${water}" aria-label="Water today"></progress>
-  <div class="goal-row"><button type="button" class="chip" data-x="water" data-n="1">+1 glass</button><button type="button" class="chip" data-x="water" data-n="-1">−1</button></div>
-  <h3>🌙 Sleep and energy</h3>
-  ${field('sleep:' + d, 'Hours slept', 'number', 'min="0" max="24" step="0.5"')}
-  ${field('energy:' + d, 'Energy (1–10)', 'number', 'min="1" max="10"')}
-  ${field('good:' + d, 'Three good things')}
   <h3>📖 Reading</h3>
   ${(x.books || []).map((b, i) => `<p>${escapeHtml(b.t)}: page ${b.p} <button type="button" class="chip" data-x="page" data-i="${i}" data-n="5">+5</button> <button type="button" class="chip" data-x="page" data-i="${i}" data-n="10">+10</button> <button type="button" class="chip" data-x="dropbook" data-i="${i}" aria-label="Remove book">✕</button></p>`).join('')}
   <div class="goal-row"><input id="newBook" placeholder="Book title"><button type="button" class="chip" data-x="book">+ Add book</button></div>
-  <h3>🗓️ Sunday review</h3>
-  ${field('proud:' + w, 'What are you proud of?')}
-  ${field('heavy:' + w, 'What felt heavy?')}
-  ${field('change:' + w, 'What will you do differently?')}
+  ${isSunday() ? '<h3>🗓️ Sunday review</h3><button type="button" class="chip" data-x="review">Open review</button>' : ''}
   <h3>✨ The life you’re building</h3>
   ${field('vision', 'Your vision')}
   <h3>🎨 Colour theme</h3>
@@ -64,7 +85,7 @@ document.getElementById('extras').addEventListener('click', (e) => {
   const b = e.target.closest('[data-x]');
   if (!b) return;
   const { x: act, n, i } = b.dataset, books = (X().books || []).map((o) => ({ ...o }));
-  if (act === 'water') { const k = 'water:' + todayKey(); xset(k, Math.max(0, (X()[k] || 0) + Number(n))); }
+  if (act === 'review') openReview();
   else if (act === 'theme') setTheme(n);
   else if (act === 'page') { books[i].p += Number(n); xset('books', books); }
   else if (act === 'dropbook') { books.splice(Number(i), 1); xset('books', books); }
@@ -82,4 +103,4 @@ document.getElementById('typeForm').addEventListener('submit', (e) => {
 });
 
 try { setTheme(localStorage.getItem('grove.theme') || 0); } catch (e) {}
-renderExtras();
+sundayPopup();
