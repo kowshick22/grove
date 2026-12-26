@@ -1,7 +1,7 @@
 /* Grove service worker — offline-first app shell.
    Bump CACHE when index/styles/app change so phones pick up updates. */
 
-const CACHE = 'grove-v16';
+const CACHE = 'grove-v19';
 const ASSETS = [
   './',
   './index.html',

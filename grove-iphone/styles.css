@@ -1170,3 +1170,30 @@ a.icon-btn { display: inline-flex; align-items: center; justify-content: center;
 #reviewBox form { display: grid; gap: 10px; }
 #reviewBox label { display: grid; gap: 4px; }
 #reviewBox textarea { font: inherit; font-size: 16px; color: inherit; background: rgba(0,0,0,.2); border: 1px solid rgba(255,255,255,.2); border-radius: 12px; padding: 8px; }
+#tabBar { display: flex; gap: 8px; overflow-x: auto; padding: 8px 0; }
+#tabBar .chip { flex: none; }
+#tabBar [aria-current] { background: #f6ead8; color: #4a1a2e; }
+.tab-off { display: none !important; }
+#extras label.row { display: inline-flex; gap: 8px; align-items: center; }
+#extras label.row input { flex: none; }
+#typeForm { margin: 0; }
+.strip { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.strip .chip { padding: 6px 0; }
+.strip [aria-current] { background: #f6ead8; color: #4a1a2e; }
+.times { position: relative; }
+.slot { display: block; width: 100%; height: 52px; text-align: left; background: none; color: inherit; opacity: .6; border: 0; border-top: 1px solid rgba(255,255,255,.15); font-size: 12px; vertical-align: top; }
+.block { position: absolute; height: 50px; display: flex; overflow: hidden; border-radius: 8px; background: #ef8fb0; color: #3a0f22; }
+.block button { flex: 1; min-width: 0; background: none; border: 0; color: inherit; text-align: left; font: inherit; font-size: 13px; padding: 4px 6px; }
+.block a { padding: 4px 8px; text-decoration: none; }
+#quickNew { font: inherit; font-size: 16px; color: inherit; background: rgba(0,0,0,.2); border: 1px solid rgba(255,255,255,.2); border-radius: 12px; padding: 8px 12px; }
+.week { overflow: auto; max-height: 65vh; border: 1px solid rgba(255,255,255,.15); border-radius: 12px; }
+.weekgrid { display: grid; grid-template-columns: 48px repeat(7, 96px); width: max-content; }
+.dayhead { position: sticky; top: 0; z-index: 2; background: #5c1c36; padding: 8px 4px; text-align: center; font-size: 13px; }
+.dayhead.now { background: #f6ead8; color: #4a1a2e; }
+.weekgrid > div:not(.dayhead):not(.daycol) { position: sticky; left: 0; z-index: 1; background: #4a1a2e; }
+.hour { height: 52px; font-size: 11px; padding: 2px 4px; opacity: .7; }
+.daycol { position: relative; border-left: 1px solid rgba(255,255,255,.15); }
+.daycol .slot { border-radius: 0; padding: 0; }
+.daycol .block { flex-direction: column; }
+.daycol .block button { padding: 2px 4px; font-size: 11px; overflow: hidden; }
+.daycol .block a { position: absolute; right: 0; bottom: 0; }
