@@ -1155,14 +1155,3 @@ input, select, textarea { font: inherit; }
 }
 
 a.icon-btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; color: inherit; }
-.quick-mine { display: inline-flex; gap: 4px; align-items: center; }
-#quickNew { font-size: 16px; width: 11rem; }
-.goal { padding: 12px 0; border-bottom: 1px solid rgba(255,255,255,.12); display: grid; gap: 8px; }
-.goal span { display: block; opacity: .75; }
-.goal progress { width: 100%; accent-color: #f3cf8e; }
-.goal-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
-.goal-row input { font: inherit; font-size: 16px; color: inherit; background: rgba(0,0,0,.2); border: 1px solid rgba(255,255,255,.2); border-radius: 12px; padding: 8px 12px; flex: 1 1 7rem; min-width: 0; }
-#extras { display: grid; gap: 10px; }
-#extras label { display: grid; gap: 4px; }
-#extras input, #typeForm input { font: inherit; font-size: 16px; color: inherit; background: rgba(0,0,0,.2); border: 1px solid rgba(255,255,255,.2); border-radius: 12px; padding: 8px 12px; min-width: 0; flex: 1; }
-#extras progress { width: 100%; accent-color: #f3cf8e; }
