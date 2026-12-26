@@ -697,6 +697,8 @@ function renderStats() {
 /* ---------------- render orchestration ---------------- */
 
 function render() {
+  renderGoals();
+  if (typeof renderExtras === 'function') renderExtras();
   const fk = document.activeElement && document.activeElement.dataset
     ? document.activeElement.dataset.focus : null;
 
@@ -1083,7 +1085,8 @@ function refreshSettingsForm() {
   $('#sSound').checked = state.settings.sound !== false;
   $('#sBuzz').checked = state.settings.buzz !== false;
   updateNotifyNote();
-  $('#ghRepo').value = ghCfg().repo || '';
+  $('#ghRepo').value = GH_REPO;
+  $('#ghRepo').readOnly = true;
   $('#ghProfile').value = ghCfg().profile || '';
   $('#ghToken').value = '';
   $('#ghToken').placeholder = ghCfg().token ? 'saved on this device' : 'github_pat_…';
@@ -1221,10 +1224,11 @@ $$('[data-close]').forEach((b) =>
    deleted on the other. Only real differences are committed. */
 
 var ghTimer = null, ghBusy = false, ghAgain = false, ghApplying = false, ghTried = 0;
+const GH_REPO = 'kowshick22/grove-data';
 const GH_KEY = 'grove.gh.v1';          // repo, token, backup name: stays on this device
 const GH_BASE_KEY = 'grove.base.v1';   // what this device last agreed on with GitHub
 
-function ghCfg() { try { return JSON.parse(localStorage.getItem(GH_KEY)) || {}; } catch (e) { return {}; } }
+function ghCfg() { try { const c = JSON.parse(localStorage.getItem(GH_KEY)) || {}; if (c.token) c.repo = GH_REPO; return c; } catch (e) { return {}; } }
 function ghSaveCfg(c) { try { localStorage.setItem(GH_KEY, JSON.stringify(c)); } catch (e) {} }
 function ghProfile(c) {
   return String(c.profile || 'main').toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '') || 'main';
@@ -1275,6 +1279,8 @@ function flatten(s) {
   }
   for (const [k, list] of Object.entries(s.tasks || {})) for (const t of list || []) m.set(`t|${k}|${t.id}`, canon(t));
   for (const e of s.events || []) m.set('e|' + e.id, canon(e));
+  for (const g of s.goals || []) m.set('g|' + g.id, canon(g));
+  for (const [k, v] of Object.entries(s.x || {})) m.set('x|' + k, canon(v));
   if (s.settings) {
     if (s.settings.name) m.set('s|name', canon(s.settings.name));
     if (s.settings.grace != null) m.set('s|grace', canon(s.settings.grace));
@@ -1302,7 +1308,7 @@ function sameMap(a, b) {
   return true;
 }
 function unflatten(m, local, remote) {
-  const ns = { v: 1, h: [], days: {}, tasks: {}, events: [], settings: Object.assign({}, local.settings) };
+  const ns = { v: 1, h: [], days: {}, tasks: {}, events: [], goals: [], x: {}, settings: Object.assign({}, local.settings) };
   const rank = new Map();
   let i = 0;
   for (const src of [local, remote]) {          // keep this device's order, then add the rest
@@ -1317,6 +1323,8 @@ function unflatten(m, local, remote) {
     const p = key.split('|');
     if (p[0] === 'h') ns.h.push(v);
     else if (p[0] === 'e') ns.events.push(v);
+    else if (p[0] === 'g') ns.goals.push(v);
+    else if (p[0] === 'x') ns.x[p[1]] = v;
     else if (p[0] === 'd') { if (p[2] === 'h') day(p[1]).habits[p[3]] = v; else day(p[1])[p[2]] = v; }
     else if (p[0] === 't') (ns.tasks[p[1]] = ns.tasks[p[1]] || []).push(v);
     else if (p[0] === 's') ns.settings[p[1]] = v;
@@ -1331,7 +1339,7 @@ function ghDoc(s, c) {                          // sorted, so a commit only show
   const days = {}, tasks = {};
   for (const k of Object.keys(s.days).sort()) days[k] = s.days[k];
   for (const k of Object.keys(s.tasks).sort()) tasks[k] = s.tasks[k];
-  return JSON.stringify({ format: 'grove-sync', backup: ghProfile(c), h: s.h, days, tasks, events: s.events,
+  return JSON.stringify({ format: 'grove-sync', backup: ghProfile(c), h: s.h, days, tasks, events: s.events, goals: s.goals || [], x: s.x || {},
     settings: { name: s.settings.name || '', grace: s.settings.grace } }, null, 1) + '\n';
 }
 
@@ -1462,7 +1470,7 @@ async function ghReplace() {                              // emergency: make thi
 }
 
 $('#ghSaveBtn').addEventListener('click', async () => {
-  const repo = $('#ghRepo').value.trim().replace(/^https?:\/\/github\.com\//, '').replace(/\.git$/, '').replace(/\/$/, '');
+  const repo = GH_REPO;
   const profile = $('#ghProfile').value.trim();
   const typed = $('#ghToken').value.trim();
   const c = ghCfg();
@@ -1490,7 +1498,7 @@ $('#ghSyncBtn').addEventListener('click', () => {
 $('#ghPullBtn').addEventListener('click', ghReplace);
 $('#ghOffBtn').addEventListener('click', () => {
   try { localStorage.removeItem(GH_KEY); localStorage.removeItem(GH_BASE_KEY); } catch (e) {}
-  $('#ghRepo').value = ''; $('#ghToken').value = ''; $('#ghProfile').value = '';
+  $('#ghRepo').value = GH_REPO; $('#ghToken').value = ''; $('#ghProfile').value = '';
   ghNote(ghStatusLine());
   showToast('Disconnected on this device. GitHub keeps its copy');
 });
@@ -1780,14 +1788,45 @@ const QUICK = [
   { cat: 'focus',    label: '🎯 Focus block',   preset: { title: 'Focus block', repeat: 'once', lead: 5 } },
 ];
 
-$('#calQuick').innerHTML = QUICK.map((q) =>
-  `<button type="button" class="chip" data-quick="${q.cat}">${q.label}</button>`).join('');
+const MINE_KEY = 'grove.quick.v1';          // your own quick buttons, kept on this device
+function mine() { try { return JSON.parse(localStorage.getItem(MINE_KEY)) || []; } catch (e) { return []; } }
+function saveMine(list) { try { localStorage.setItem(MINE_KEY, JSON.stringify(list)); } catch (e) {} }
+
+function renderQuick() {
+  $('#calQuick').innerHTML = QUICK.map((q) =>
+    `<button type="button" class="chip" data-quick="${q.cat}">${q.label}</button>`).join('')
+    + mine().map((t, i) =>
+    `<span class="quick-mine"><button type="button" class="chip" data-mine="${i}">⭐ ${escapeHtml(t)}</button><button type="button" class="chip" data-drop="${i}" aria-label="Remove ${escapeHtml(t)}">✕</button></span>`).join('')
+    + '<span class="quick-mine"><input type="text" id="quickNew" placeholder="Add your own…" aria-label="New quick button name" maxlength="40"><button type="button" class="chip" data-add>+ Add</button></span>';
+}
+
+function openMine(title) {
+  openEventDialog(null, { title, cat: 'other', repeat: 'once', lead: 5, date: calSelected });
+}
+
+function addMine() {
+  const title = $('#quickNew').value.trim();
+  if (!title) { $('#quickNew').focus(); return; }
+  const list = mine();
+  if (!list.includes(title)) saveMine([...list, title]);
+  renderQuick();
+  openMine(title);
+}
+
+renderQuick();
 
 $('#calQuick').addEventListener('click', (e) => {
-  const chip = e.target.closest('[data-quick]');
-  if (!chip) return;
-  const q = QUICK.find((x) => x.cat === chip.dataset.quick);
-  openEventDialog(null, Object.assign({ cat: q.cat, date: calSelected }, q.preset));
+  const btn = e.target.closest('button');
+  if (!btn) return;
+  if (btn.dataset.add !== undefined) { addMine(); return; }
+  if (btn.dataset.drop !== undefined) { saveMine(mine().filter((_, i) => i !== Number(btn.dataset.drop))); renderQuick(); return; }
+  if (btn.dataset.mine !== undefined) { openMine(mine()[Number(btn.dataset.mine)]); return; }
+  const q = QUICK.find((x) => x.cat === btn.dataset.quick);
+  if (q) openEventDialog(null, Object.assign({ cat: q.cat, date: calSelected }, q.preset));
+});
+
+$('#calQuick').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && e.target.id === 'quickNew') { e.preventDefault(); addMine(); }
 });
 
 $('#calGrid').addEventListener('click', (e) => {
@@ -2305,3 +2344,43 @@ if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
       console.info('Grove: offline mode unavailable', e));
   });
 }
+
+/* ---- goals ---- */
+function renderGoals() {
+  const box = document.getElementById('goalList');
+  if (!box) return;
+  const list = state.goals || [];
+  box.innerHTML = list.length ? list.map((g) => {
+    const pct = Math.min(100, Math.round((g.now / g.target) * 100));
+    return `<div class="goal" data-id="${escapeHtml(g.id)}"><div><strong>${escapeHtml(g.title)}</strong><span>${g.now} of ${g.target} ${escapeHtml(g.unit)} · ${pct}%</span></div>
+      <progress max="100" value="${pct}" aria-label="${escapeHtml(g.title)} progress"></progress>
+      <div class="goal-row"><input type="number" step="any" inputmode="decimal" placeholder="1" aria-label="Amount to add"><button type="button" class="chip" data-goal="add">+ Log</button><button type="button" class="chip" data-goal="del">✕ Delete</button></div></div>`;
+  }).join('') : '<p>No goals yet. Add one below.</p>';
+}
+
+document.getElementById('goalList').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-goal]');
+  if (!btn) return;
+  const card = btn.closest('.goal');
+  const g = (state.goals || []).find((x) => x.id === card.dataset.id);
+  if (!g) return;
+  if (btn.dataset.goal === 'del') {
+    if (!confirm(`Delete the goal “${g.title}”?`)) return;
+    state.goals = state.goals.filter((x) => x !== g);
+  } else {
+    const n = Number(card.querySelector('input').value || 1);
+    g.now = Math.max(0, Math.round((g.now + n) * 100) / 100);
+  }
+  save(); renderGoals();
+});
+
+document.getElementById('goalForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const f = e.target.elements;
+  const title = f.title.value.trim(), target = Number(f.target.value);
+  if (!title || !(target > 0)) return;
+  state.goals = [...(state.goals || []), { id: 'g' + Date.now(), title, target, unit: f.unit.value.trim(), now: 0 }];
+  save(); renderGoals(); e.target.reset();
+});
+
+renderGoals();
